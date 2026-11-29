@@ -14,7 +14,15 @@ import {
     ReactNode,
 } from "react";
 import axios from "axios";
-import { CartItemResponse, CartLine, Product, Variant } from "../lib/types";
+import {
+    CartDeleteResponse,
+    CartItem,
+    CartItemResponse,
+    CartLine,
+    CartMutationResponse,
+    Product,
+    Variant,
+} from "../lib/types";
 import { getToken } from "../lib/auth";
 
 const LOCAL_CART_STORAGE_KEY = "atelier_guest_cart";
@@ -27,7 +35,7 @@ export function isUuid(value?: string | null): boolean {
     return UUID_REGEX.test(value);
 }
 
-function mapCartItemToLine(item: CartItemResponse): CartLine {
+function mapCartItemToLine(item: CartItem): CartLine {
     return {
         id: item.id,
         cartId: item.cartId,
@@ -112,6 +120,8 @@ function loadLocalCart(): CartLine[] {
 
 interface CartContextValue {
     cart: CartLine[];
+    cartId: string | null;
+    cartVersion: number;
     cartCount: number;
     cartTotal: number;
     cartOpen: boolean;
@@ -126,7 +136,7 @@ interface CartContextValue {
     updateQuantity: (id: string, delta: number) => Promise<boolean>;
     setItemQuantity: (id: string, quantity: number) => Promise<boolean>;
     removeItem: (id: string) => Promise<boolean>;
-    getCartItemById: (itemId: string) => Promise<CartItemResponse | null>;
+    getCartItemById: (itemId: string) => Promise<CartItem | null>;
     clearCart: () => Promise<void>;
 }
 
@@ -134,6 +144,8 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
     const [cart, setCart] = useState<CartLine[]>([]);
+    const [cartId, setCartId] = useState<string | null>(null);
+    const [cartVersion, setCartVersion] = useState<number>(1);
     const [cartOpen, setCartOpen] = useState(false);
     const [cartLoading, setCartLoading] = useState(false);
     const [updatingItemId, setUpdatingItemId] = useState<string | null>(null);
@@ -144,12 +156,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     /**
      * GET /api/cart-item/find-all
-     * ดึงรายการสินค้าในตะกร้าของ User ปัจจุบันจาก Backend
+     * ดึงข้อมูล Cart ({ id, version, items }) ของ User ปัจจุบันจาก Backend
      */
     const refreshCart = useCallback(async () => {
         const token = getToken();
         if (!token) {
             setIsSyncedWithBackend(false);
+            setCartId(null);
+            setCartVersion(1);
             setCart(loadLocalCart());
             return;
         }
@@ -161,7 +175,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
             if (pendingLocal.length > 0) {
                 await Promise.allSettled(
                     pendingLocal.map((line) =>
-                        axios.post("/api/cart-item/create", {
+                        axios.post<CartMutationResponse>("/api/cart-item/create", {
                             variantId: line.variant.id,
                             quantity: line.quantity,
                         })
@@ -172,9 +186,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 }
             }
 
-            const { data } = await axios.get<CartItemResponse[]>("/api/cart-item/find-all");
-            const mapped = Array.isArray(data) ? data.map(mapCartItemToLine) : [];
+            const { data } = await axios.get<CartItemResponse | null>("/api/cart-item/find-all");
+            const rawItems = Array.isArray(data?.items) ? data.items : [];
+            const mapped = rawItems.map(mapCartItemToLine);
             setCart(mapped);
+            setCartId(data?.id ?? null);
+            setCartVersion(typeof data?.version === "number" ? data.version : 1);
             setIsSyncedWithBackend(true);
             setCartError(null);
         } catch (err: any) {
@@ -199,10 +216,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
      * ดึงรายละเอียดเชิงลึกของรายการในตะกร้า
      */
     const getCartItemById = useCallback(
-        async (itemId: string): Promise<CartItemResponse | null> => {
+        async (itemId: string): Promise<CartItem | null> => {
             if (!getToken() || !isUuid(itemId)) return null;
             try {
-                const { data } = await axios.get<CartItemResponse>(
+                const { data } = await axios.get<CartItem>(
                     `/api/cart-item/find-by-id/${itemId}`
                 );
                 return data;
@@ -216,7 +233,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     /**
      * POST /api/cart-item/create
-     * เพิ่มสินค้าลงตะกร้า (ถ้ามีอยู่แล้ว Backend จะ upsert + increment quantity)
+     * เพิ่มสินค้าลงตะกร้า (ถ้ามีอยู่แล้ว Backend จะ upsert + increment quantity และคืน { cartItem, cartVersion })
      */
     const addToCart = useCallback(
         async (product: Product, selectedVariant?: Variant, quantity = 1): Promise<boolean> => {
@@ -233,10 +250,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
             if (token && isUuid(variant.id)) {
                 setUpdatingItemId(variant.id);
                 try {
-                    await axios.post("/api/cart-item/create", {
-                        variantId: variant.id,
-                        quantity,
-                    });
+                    const { data } = await axios.post<CartMutationResponse>(
+                        "/api/cart-item/create",
+                        {
+                            variantId: variant.id,
+                            quantity,
+                        }
+                    );
+                    if (typeof data?.cartVersion === "number") {
+                        setCartVersion(data.cartVersion);
+                    }
                     await refreshCart();
                     setCartOpen(true);
                     return true;
@@ -282,7 +305,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     /**
      * DELETE /api/cart-item/delete/:itemId
-     * ลบรายการสินค้าออกจากตะกร้า
+     * ลบรายการสินค้าออกจากตะกร้า (คืน { message, cartVersion })
      */
     const removeItem = useCallback(async (itemId: string): Promise<boolean> => {
         setCartError(null);
@@ -291,7 +314,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (token && isUuid(itemId)) {
             setUpdatingItemId(itemId);
             try {
-                await axios.delete(`/api/cart-item/delete/${itemId}`);
+                const { data } = await axios.delete<CartDeleteResponse>(
+                    `/api/cart-item/delete/${itemId}`
+                );
+                if (typeof data?.cartVersion === "number") {
+                    setCartVersion(data.cartVersion);
+                }
                 setCart((prev) => prev.filter((line) => line.id !== itemId));
                 return true;
             } catch (err: any) {
@@ -313,7 +341,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     /**
      * PUT /api/cart-item/update/:itemId
-     * กำหนดจำนวนสินค้าในตะกร้า (ตรวจสอบสต็อกจาก Backend)
+     * กำหนดจำนวนสินค้าในตะกร้า (คืน { cartItem, cartVersion })
      */
     const setItemQuantity = useCallback(
         async (itemId: string, newQty: number): Promise<boolean> => {
@@ -327,12 +355,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
             if (token && isUuid(itemId)) {
                 setUpdatingItemId(itemId);
                 try {
-                    await axios.put(`/api/cart-item/update/${itemId}`, {
-                        quantity: newQty,
-                    });
+                    const { data } = await axios.put<CartMutationResponse>(
+                        `/api/cart-item/update/${itemId}`,
+                        {
+                            quantity: newQty,
+                        }
+                    );
+                    if (typeof data?.cartVersion === "number") {
+                        setCartVersion(data.cartVersion);
+                    }
+                    const confirmedQty = data?.cartItem?.quantity ?? newQty;
                     setCart((prev) =>
                         prev.map((line) =>
-                            line.id === itemId ? { ...line, quantity: newQty } : line
+                            line.id === itemId ? { ...line, quantity: confirmedQty } : line
                         )
                     );
                     return true;
@@ -382,9 +417,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
             try {
                 await Promise.allSettled(
                     backendItems.map((line) =>
-                        axios.delete(`/api/cart-item/delete/${line.id}`)
+                        axios.delete<CartDeleteResponse>(`/api/cart-item/delete/${line.id}`)
                     )
                 );
+                await refreshCart();
+                saveLocalCart([]);
+                return;
             } finally {
                 setCartLoading(false);
             }
@@ -392,7 +430,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
         setCart([]);
         saveLocalCart([]);
-    }, [cart]);
+    }, [cart, refreshCart]);
 
     const cartCount = useMemo(
         () => cart.reduce((sum, line) => sum + line.quantity, 0),
@@ -412,6 +450,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         <CartContext.Provider
             value={{
                 cart,
+                cartId,
+                cartVersion,
                 cartCount,
                 cartTotal,
                 cartOpen,

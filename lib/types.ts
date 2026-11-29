@@ -35,7 +35,7 @@ export type Product = {
     updatedAt?: string;
 };
 
-export type CartItemResponse = {
+export type CartItem = {
     id: string;
     cartId: string;
     variantId: string;
@@ -43,6 +43,9 @@ export type CartItemResponse = {
     createdAt?: string;
     updatedAt?: string;
     variant: Variant & {
+        inventory?: {
+            quantity?: number;
+        } | null;
         product?: {
             id?: string;
             name: string;
@@ -50,6 +53,29 @@ export type CartItemResponse = {
             isActive?: boolean;
         };
     };
+};
+
+export type CartItemResponse = {
+    id: string;
+    version: number;
+    items: CartItem[];
+};
+
+export type CartMutationResponse = {
+    cartItem: {
+        id: string;
+        cartId: string;
+        variantId: string;
+        quantity: number;
+        createdAt: string;
+        updatedAt: string;
+    };
+    cartVersion: number;
+};
+
+export type CartDeleteResponse = {
+    message: string;
+    cartVersion: number;
 };
 
 export type CartLine = {

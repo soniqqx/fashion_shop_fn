@@ -22,7 +22,7 @@ import { isUuid, useCart } from "../../../context/CartContext";
 import { money, tone } from "../../../components/ProductCard";
 import { getToken } from "../../../lib/auth";
 import {
-    CartItemResponse,
+    CartItem,
     CartLine,
     ShippingMethod,
 } from "../../../lib/types";
@@ -66,7 +66,7 @@ export default function CartPage() {
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
     // Modal ดูรายละเอียดสินค้า
-    const [detailItem, setDetailItem] = useState<CartItemResponse | null>(null);
+    const [detailItem, setDetailItem] = useState<CartItem | null>(null);
     const [detailLoading, setDetailLoading] = useState(false);
 
     const [error, setError] = useState("");

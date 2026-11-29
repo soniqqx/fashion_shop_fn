@@ -1533,3 +1533,60 @@ td small { display: block; color: var(--muted); font-size: 10px; margin-top: 4px
     display: none;
   }
 }
+
+
+/* ============================================================
+   PAYMENT METHOD SUMMARY & SIMULATION BUTTONS
+   ============================================================ */
+.payment-summary-box {
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: 20px 22px;
+  margin: 18px 0;
+}
+.payment-sim-section {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.payment-sim-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fail-sim-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 15px 26px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  border: 1px solid #c0392b;
+  background: #fff5f5;
+  color: #a02020;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.fail-sim-button:hover:not(:disabled) {
+  background: #c0392b;
+  color: #fff;
+}
+.fail-sim-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.fail-sim-button svg {
+  width: 15px;
+}
+.success-icon.failed-icon {
+  background: #fdecea;
+  color: #a02020;
+  border: 1px solid #f5c6cb;
+}
+.receipt-badge.receipt-badge-failed {
+  background: #fdecea;
+  color: #a02020;
+  border: 1px solid #f5c6cb;
+}

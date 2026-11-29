@@ -11,6 +11,7 @@ import axios from "axios";
 import {
     ArrowRightIcon,
     CheckIcon,
+    XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { isUuid, useCart } from "../../../context/CartContext";
 import { money, tone } from "../../../components/ProductCard";
@@ -41,12 +42,53 @@ function calculateShippingFee(method: ShippingMethod, subtotal: number): number 
 }
 
 type CheckoutFlowStage = "address" | "payment" | "done";
+type PaymentMethodCode = "CARD" | "PROMPTPAY" | "BANKTRANSFER";
+
+const PAYMENT_METHOD_OPTIONS: {
+    code: PaymentMethodCode;
+    label: string;
+    description: string;
+    cardPreview: string;
+}[] = [
+        {
+            code: "CARD",
+            label: "บัตรเครดิต / เดบิต (Credit / Debit Card)",
+            description: "รองรับ Visa, Mastercard และ JCB",
+            cardPreview: "••••  ••••  ••••  4242",
+        },
+        {
+            code: "PROMPTPAY",
+            label: "QR พร้อมเพย์ (PromptPay)",
+            description: "สแกนจ่ายผ่านแอปธนาคารได้ทันที",
+            cardPreview: "PROMPTPAY QR · INSTANT",
+        },
+        {
+            code: "BANKTRANSFER",
+            label: "โอนเงินผ่านบัญชีธนาคาร (Bank Transfer)",
+            description: "โอนเงินผ่าน Mobile Banking",
+            cardPreview: "BANK TRANSFER · DIRECT",
+        },
+    ];
+
+function getPaymentMethodInfo(method?: string | null) {
+    const found = PAYMENT_METHOD_OPTIONS.find(
+        (opt) => opt.code.toUpperCase() === (method ?? "").toUpperCase()
+    );
+    if (found) return found;
+    return {
+        code: (method || "CARD") as PaymentMethodCode,
+        label: method || "บัตรเครดิต / เดบิต",
+        description: "ช่องทางการชำระเงินที่เลือกไว้",
+        cardPreview: method || "PAYMENT",
+    };
+}
 
 function CheckoutContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const {
         cart,
+        cartVersion,
         cartCount,
         cartLoading,
         refreshCart,
@@ -85,7 +127,7 @@ function CheckoutContent() {
     const [checkoutResult, setCheckoutResult] = useState<CheckoutResponse | null>(null);
     const [orderedLines, setOrderedLines] = useState<CartLine[]>([]);
     const [paidResult, setPaidResult] = useState<Payment | null>(null);
-    const [paymentMethodChoice, setPaymentMethodChoice] = useState<"CARD" | "PROMPTPAY">("CARD");
+    const [paymentMethodChoice, setPaymentMethodChoice] = useState<PaymentMethodCode>("CARD");
 
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
@@ -237,6 +279,8 @@ function CheckoutContent() {
                 cartItemId: checkoutItemIds,
                 addressId: addressIdToUse,
                 shippingMethod,
+                paymentMethod: paymentMethodChoice,
+                cartVersion,
             });
 
             setOrderedLines(selectedLines);
@@ -244,8 +288,15 @@ function CheckoutContent() {
             await refreshCart();
             setStage("payment");
         } catch (err: any) {
+            const status: number | undefined = err?.response?.status;
             const backendMsg: string | undefined = err?.response?.data?.message ?? err?.message;
-            if (backendMsg && backendMsg.toLowerCase().includes("address not found")) {
+            if (status === 409 || (backendMsg && backendMsg.toLowerCase().includes("cart"))) {
+                await refreshCart();
+                setError(
+                    backendMsg ??
+                        "ข้อมูลในตะกร้ามีการเปลี่ยนแปลง กรุณาตรวจสอบรายการสินค้าแล้วกดยืนยันอีกครั้ง"
+                );
+            } else if (backendMsg && backendMsg.toLowerCase().includes("address not found")) {
                 setAddressMode("create");
                 setError("ที่อยู่ที่เลือกไม่ตรงกับบัญชีของคุณ กรุณากรอกที่อยู่จัดส่งใหม่");
             } else if (backendMsg && backendMsg.toLowerCase().includes("insufficient stock")) {
@@ -258,7 +309,7 @@ function CheckoutContent() {
         }
     }
 
-    async function handlePay() {
+    async function handlePaySuccess() {
         if (!checkoutResult) return;
         setError("");
         setLoading(true);
@@ -283,9 +334,19 @@ function CheckoutContent() {
         }
     }
 
+    function handlePayFail() {
+        if (!checkoutResult) return;
+        setError("");
+        setPaidResult({
+            ...checkoutResult.payment,
+            status: "FAILED",
+        });
+        setStage("done");
+    }
+
     function renderCheckoutStepper(currentStep: 1 | 2 | 3) {
         const steps = [
-            { num: 1, title: "ขั้นที่ 1", subtitle: "ที่อยู่และการจัดส่ง" },
+            { num: 1, title: "ขั้นที่ 1", subtitle: "ที่อยู่ จัดส่ง และวิธีชำระเงิน" },
             { num: 2, title: "ขั้นที่ 2", subtitle: "ชำระเงิน" },
             { num: 3, title: "ขั้นที่ 3", subtitle: "เสร็จสมบูรณ์" },
         ];
@@ -299,9 +360,8 @@ function CheckoutContent() {
                         return (
                             <div
                                 key={s.num}
-                                className={`stepper-item ${isActive ? "active" : ""} ${
-                                    isCompleted ? "completed" : ""
-                                }`}
+                                className={`stepper-item ${isActive ? "active" : ""} ${isCompleted ? "completed" : ""
+                                    }`}
                             >
                                 <div className="stepper-circle">
                                     {isCompleted ? <CheckIcon /> : s.num}
@@ -312,9 +372,8 @@ function CheckoutContent() {
                                 </div>
                                 {idx < steps.length - 1 && (
                                     <div
-                                        className={`stepper-line ${
-                                            isCompleted ? "completed" : ""
-                                        }`}
+                                        className={`stepper-line ${isCompleted ? "completed" : ""
+                                            }`}
                                     />
                                 )}
                             </div>
@@ -330,9 +389,11 @@ function CheckoutContent() {
         subtotalVal: number | string,
         shippingVal: number | string,
         totalVal: number | string,
-        methodVal: ShippingMethod
+        methodVal: ShippingMethod,
+        paymentMethodVal?: string | null
     ) {
         const totalQty = items.reduce((sum, l) => sum + l.quantity, 0);
+        const paymentInfo = getPaymentMethodInfo(paymentMethodVal ?? paymentMethodChoice);
         return (
             <aside className="checkout-order-sidebar" aria-label="รายการสินค้าที่สั่งซื้อ">
                 <h2>รายการสินค้าที่สั่งซื้อ ({totalQty} ชิ้น)</h2>
@@ -373,6 +434,10 @@ function CheckoutContent() {
                             {Number(shippingVal) === 0 ? "ฟรี (฿0)" : money(shippingVal)}
                         </span>
                     </div>
+                    <div className="summary-row">
+                        <span>ช่องทางชำระเงิน</span>
+                        <span>{paymentInfo.code}</span>
+                    </div>
                     <div className="summary-divider" />
                     <div className="summary-row summary-total">
                         <strong>ยอดรวมคำสั่งซื้อ</strong>
@@ -387,7 +452,13 @@ function CheckoutContent() {
     // STAGE 3: DONE
     // ============================================================
     if (stage === "done" && checkoutResult) {
-        const { order } = checkoutResult;
+        const { order, payment } = checkoutResult;
+        const finalStatus = paidResult?.status ?? "COMPLETED";
+        const isFailed = finalStatus === "FAILED";
+        const paymentInfo = getPaymentMethodInfo(
+            paidResult?.method ?? payment.method ?? paymentMethodChoice
+        );
+
         return (
             <div className="cart-page">
                 <div className="checkout-columns">
@@ -406,12 +477,25 @@ function CheckoutContent() {
                     <div className="checkout-main-col">
                         {renderCheckoutStepper(3)}
                         <div className="success-wrap" style={{ padding: "20px 0 0" }}>
-                            <div className="success-icon">
-                                <CheckIcon />
+                            <div
+                                className={`success-icon ${isFailed ? "failed-icon" : ""
+                                    }`}
+                            >
+                                {isFailed ? <XMarkIcon /> : <CheckIcon />}
                             </div>
-                            <p className="intro">ORDER CONFIRMED</p>
-                            <h1>ขอบคุณสำหรับคำสั่งซื้อ</h1>
-                            <p>คำสั่งซื้อของคุณได้รับการชำระเงินเรียบร้อยแล้ว</p>
+                            <p className="intro">
+                                {isFailed ? "PAYMENT FAILED (SIMULATED)" : "ORDER CONFIRMED"}
+                            </p>
+                            <h1>
+                                {isFailed
+                                    ? "การชำระเงินไม่สำเร็จ"
+                                    : "ขอบคุณสำหรับคำสั่งซื้อ"}
+                            </h1>
+                            <p>
+                                {isFailed
+                                    ? "จำลองผลการชำระเงินไม่สำเร็จ คำสั่งซื้อของคุณยังอยู่ในสถานะรอชำระเงิน (PENDING) สามารถกดลองชำระเงินอีกครั้งได้"
+                                    : "คำสั่งซื้อของคุณได้รับการชำระเงินเรียบร้อยแล้ว"}
+                            </p>
 
                             <div className="order-receipt">
                                 <div className="receipt-row">
@@ -420,12 +504,21 @@ function CheckoutContent() {
                                 </div>
                                 <div className="receipt-row">
                                     <span>รหัสการชำระเงิน</span>
-                                    <code>{paidResult?.id ?? checkoutResult.payment.id}</code>
+                                    <code>{paidResult?.id ?? payment.id}</code>
+                                </div>
+                                <div className="receipt-row">
+                                    <span>ช่องทางการชำระเงิน</span>
+                                    <span>
+                                        <strong>{paymentInfo.code}</strong> ({paymentInfo.label})
+                                    </span>
                                 </div>
                                 <div className="receipt-row">
                                     <span>สถานะการชำระเงิน</span>
-                                    <strong className="receipt-badge">
-                                        {paidResult?.status ?? "COMPLETED"}
+                                    <strong
+                                        className={`receipt-badge ${isFailed ? "receipt-badge-failed" : ""
+                                            }`}
+                                    >
+                                        {finalStatus}
                                     </strong>
                                 </div>
                                 <div className="receipt-row">
@@ -448,6 +541,18 @@ function CheckoutContent() {
                             </div>
 
                             <div className="receipt-actions">
+                                {isFailed && (
+                                    <button
+                                        type="button"
+                                        className="solid-button"
+                                        onClick={() => {
+                                            setError("");
+                                            setStage("payment");
+                                        }}
+                                    >
+                                        กลับไปหน้าชำระเงินเพื่อลองอีกครั้ง
+                                    </button>
+                                )}
                                 <Link href="/products" className="solid-button">
                                     เลือกซื้อสินค้าต่อ <ArrowRightIcon />
                                 </Link>
@@ -469,7 +574,8 @@ function CheckoutContent() {
                         order.subtotalAmount,
                         order.shippingFee,
                         order.totalAmount,
-                        order.shippingMethod
+                        order.shippingMethod,
+                        paymentInfo.code
                     )}
                 </div>
             </div>
@@ -481,11 +587,13 @@ function CheckoutContent() {
     // ============================================================
     if (stage === "payment" && checkoutResult) {
         const { order, payment } = checkoutResult;
+        const chosenMethodCode = payment.method || paymentMethodChoice;
+        const paymentInfo = getPaymentMethodInfo(chosenMethodCode);
         const expiresText = order.expiresAt
             ? new Date(order.expiresAt).toLocaleTimeString("th-TH", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-              })
+                hour: "2-digit",
+                minute: "2-digit",
+            })
             : "15 นาที";
 
         return (
@@ -523,37 +631,42 @@ function CheckoutContent() {
                         </div>
 
                         <div className="payment-card">
-                            <span>ATELIER PAY · {paymentMethodChoice}</span>
-                            <strong>
-                                {paymentMethodChoice === "CARD"
-                                    ? "••••  ••••  ••••  4242"
-                                    : "PROMPTPAY QR · INSTANT"}
-                            </strong>
+                            <span>ATELIER PAY · {paymentInfo.code}</span>
+                            <strong>{paymentInfo.cardPreview}</strong>
                             <small>
                                 AMOUNT DUE: {money(order.totalAmount)} · STATUS: {payment.status}
                             </small>
                         </div>
 
-                        <label className="payment-choice">
-                            <input
-                                type="radio"
-                                name="payment"
-                                checked={paymentMethodChoice === "CARD"}
-                                onChange={() => setPaymentMethodChoice("CARD")}
-                            />
-                            บัตรเครดิต / เดบิต
-                            <span>{money(order.totalAmount)}</span>
-                        </label>
-                        <label className="payment-choice">
-                            <input
-                                type="radio"
-                                name="payment"
-                                checked={paymentMethodChoice === "PROMPTPAY"}
-                                onChange={() => setPaymentMethodChoice("PROMPTPAY")}
-                            />
-                            QR พร้อมเพย์ (PromptPay)
-                            <span>{money(order.totalAmount)}</span>
-                        </label>
+                        {/* สรุปช่องทางการชำระเงินที่เลือกมาจากขั้นตอนที่ 1 */}
+                        <div className="payment-summary-box">
+                            <p className="field-label" style={{ marginBottom: 12 }}>
+                                สรุปข้อมูลการชำระเงิน (PAYMENT METHOD SUMMARY)
+                            </p>
+                            <div className="receipt-row">
+                                <span>ช่องทางการชำระเงินที่เลือก</span>
+                                <strong>
+                                    {paymentInfo.label} (<code>{paymentInfo.code}</code>)
+                                </strong>
+                            </div>
+                            <div className="receipt-row">
+                                <span>รายละเอียด</span>
+                                <span>{paymentInfo.description}</span>
+                            </div>
+                            <div className="receipt-row">
+                                <span>รูปแบบการจัดส่ง</span>
+                                <span>{order.shippingMethod}</span>
+                            </div>
+                            <div className="receipt-row">
+                                <span>สถานะการชำระเงิน</span>
+                                <strong className="receipt-badge">{payment.status}</strong>
+                            </div>
+                            <div className="receipt-divider" />
+                            <div className="receipt-row receipt-total" style={{ marginBottom: 0 }}>
+                                <strong>ยอดที่ต้องชำระทั้งหมด</strong>
+                                <strong>{money(order.totalAmount)}</strong>
+                            </div>
+                        </div>
 
                         {error && (
                             <div className="login-error" style={{ marginTop: 14 }}>
@@ -561,21 +674,39 @@ function CheckoutContent() {
                             </div>
                         )}
 
-                        <button
-                            id="confirm-pay-btn"
-                            className="solid-button full"
-                            style={{ marginTop: 20 }}
-                            onClick={handlePay}
-                            disabled={loading}
-                        >
-                            {loading ? (
-                                "กำลังยืนยันการชำระเงิน…"
-                            ) : (
-                                <>
-                                    ยืนยันการชำระเงิน {money(order.totalAmount)} <CheckIcon />
-                                </>
-                            )}
-                        </button>
+                        <div className="payment-sim-section">
+                            <p className="field-label" style={{ marginBottom: 10 }}>
+                                จำลองผลการชำระเงินเพื่อทดสอบระบบ (PAYMENT SIMULATION)
+                            </p>
+                            <div className="payment-sim-actions">
+                                <button
+                                    id="confirm-pay-btn"
+                                    type="button"
+                                    className="solid-button full"
+                                    onClick={handlePaySuccess}
+                                    disabled={loading}
+                                >
+                                    {loading ? (
+                                        "กำลังยืนยันการชำระเงิน…"
+                                    ) : (
+                                        <>
+                                            จ่ายเงินสำเร็จ ({money(order.totalAmount)}){" "}
+                                            <CheckIcon />
+                                        </>
+                                    )}
+                                </button>
+
+                                <button
+                                    id="fail-pay-btn"
+                                    type="button"
+                                    className="fail-sim-button full"
+                                    onClick={handlePayFail}
+                                    disabled={loading}
+                                >
+                                    จ่ายไม่สำเร็จ (จำลองการชำระเงินล้มเหลว) <XMarkIcon />
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
                     {/* Column 3: รายการสินค้าที่สั่งซื้อ */}
@@ -584,7 +715,8 @@ function CheckoutContent() {
                         order.subtotalAmount,
                         order.shippingFee,
                         order.totalAmount,
-                        order.shippingMethod
+                        order.shippingMethod,
+                        paymentInfo.code
                     )}
                 </div>
             </div>
@@ -639,9 +771,8 @@ function CheckoutContent() {
                             {addresses.map((addr) => (
                                 <label
                                     key={addr.id}
-                                    className={`saved-address-card ${
-                                        selectedAddressId === addr.id ? "selected" : ""
-                                    }`}
+                                    className={`saved-address-card ${selectedAddressId === addr.id ? "selected" : ""
+                                        }`}
                                 >
                                     <input
                                         type="radio"
@@ -733,9 +864,8 @@ function CheckoutContent() {
                             รูปแบบการจัดส่ง (SHIPPING METHOD)
                         </p>
                         <label
-                            className={`shipping-option ${
-                                shippingMethod === "STANDARD" ? "selected" : ""
-                            }`}
+                            className={`shipping-option ${shippingMethod === "STANDARD" ? "selected" : ""
+                                }`}
                         >
                             <input
                                 type="radio"
@@ -757,9 +887,8 @@ function CheckoutContent() {
                         </label>
 
                         <label
-                            className={`shipping-option ${
-                                shippingMethod === "EXPRESS" ? "selected" : ""
-                            }`}
+                            className={`shipping-option ${shippingMethod === "EXPRESS" ? "selected" : ""
+                                }`}
                         >
                             <input
                                 type="radio"
@@ -773,6 +902,34 @@ function CheckoutContent() {
                             </div>
                             <b>฿100</b>
                         </label>
+                    </div>
+
+                    <div className="shipping-methods-box">
+                        <p className="field-label" style={{ marginBottom: 10 }}>
+                            ช่องทางการชำระเงิน (PAYMENT METHOD)
+                        </p>
+                        {PAYMENT_METHOD_OPTIONS.map((opt) => (
+                            <label
+                                key={opt.code}
+                                className={`shipping-option ${paymentMethodChoice === opt.code ? "selected" : ""
+                                    }`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="paymentMethod"
+                                    checked={paymentMethodChoice === opt.code}
+                                    onChange={() => setPaymentMethodChoice(opt.code)}
+                                />
+                                <div>
+                                    <span>{opt.code}</span>
+                                    <strong>{opt.label}</strong>
+                                    <small style={{ color: "var(--muted)", fontSize: 11 }}>
+                                        {opt.description}
+                                    </small>
+                                </div>
+                                {/* <b>{money(grandTotal)}</b> */}
+                            </label>
+                        ))}
                     </div>
 
                     {error && (
@@ -804,7 +961,8 @@ function CheckoutContent() {
                     selectedSubtotal,
                     shippingFee,
                     grandTotal,
-                    shippingMethod
+                    shippingMethod,
+                    paymentMethodChoice
                 )}
             </div>
         </div>
