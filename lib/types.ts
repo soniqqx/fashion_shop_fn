@@ -236,3 +236,57 @@ export type CheckoutResponse = {
 };
 
 export type CheckoutStage = "cart" | "address" | "payment" | "done";
+
+export type InventoryTransactionType = "IN" | "OUT";
+
+export type InventoryRecord = {
+    id: string;
+    variantId: string;
+    quantity: number;
+    updatedAt: string;
+};
+
+export type InventoryReason = {
+    id: string;
+    code: string;
+    name: string;
+    transactionType: InventoryTransactionType;
+    isActive: boolean;
+    createdAt?: string;
+    updatedAt?: string;
+};
+
+export type InventoryTransactionItem = {
+    id: string;
+    inventoryId: string;
+    userId?: string | null;
+    orderId?: string | null;
+    reasonId: string;
+    type: InventoryTransactionType;
+    inputUnitName: string;
+    quantity: number;
+    beforeQuantity: number;
+    afterQuantity: number;
+    note?: string | null;
+    createdAt: string;
+    user?: {
+        id: string;
+        username?: string;
+        email?: string;
+        role?: string;
+    } | null;
+    reason?: InventoryReason | null;
+    inventory?: {
+        id: string;
+        variantId: string;
+        quantity: number;
+        variant?: Variant | null;
+    } | null;
+};
+
+export type InventoryDetail = InventoryRecord & {
+    variant?: (Variant & {
+        product?: Product | null;
+    }) | null;
+    inventoryTransaction: InventoryTransactionItem[];
+};
