@@ -19,6 +19,7 @@ import {
     XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { isUuid, useCart } from "../../../context/CartContext";
+import { useCheckout } from "../../../context/CheckoutContext";
 import { money, tone } from "../../../components/ProductCard";
 import { getToken } from "../../../lib/auth";
 import {
@@ -45,6 +46,7 @@ function calculateShippingFee(method: ShippingMethod, subtotal: number): number 
 
 export default function CartPage() {
     const router = useRouter();
+    const { setCheckoutDraft } = useCheckout();
     const {
         cart,
         cartCount,
@@ -176,11 +178,11 @@ export default function CartPage() {
             setError("กรุณาเข้าสู่ระบบก่อนดำเนินการสั่งซื้อ");
             return;
         }
-        const params = new URLSearchParams({
-            items: selectedLines.map((l) => l.id).join(","),
-            shipping: shippingMethod,
+        setCheckoutDraft({
+            selectedIds: selectedLines.map((l) => l.id),
+            shippingMethod,
         });
-        router.push(`/checkout?${params.toString()}`);
+        router.push("/checkout");
     }
 
     const remainingForFreeShipping = Math.max(

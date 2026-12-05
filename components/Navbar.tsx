@@ -38,6 +38,7 @@ export default function Navbar({ isLoggedIn }: NavbarProps) {
                 <Link href="/">หน้าร้าน</Link>
                 <Link href="/products">สินค้าทั้งหมด</Link>
                 <Link href="/cart">ตะกร้าสินค้า</Link>
+                <Link href="/orders">คำสั่งซื้อของฉัน</Link>
             </nav>
             {/* Actions */}
             <div className="header-actions">
@@ -80,6 +81,9 @@ export default function Navbar({ isLoggedIn }: NavbarProps) {
                     </Link>
                     <Link href="/cart" onClick={() => setMenuOpen(false)}>
                         ตะกร้าสินค้า
+                    </Link>
+                    <Link href="/orders" onClick={() => setMenuOpen(false)}>
+                        คำสั่งซื้อของฉัน
                     </Link>
                     {isLoggedIn ? (
                         <button

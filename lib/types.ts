@@ -136,7 +136,37 @@ export type OrderStatus =
     | "DELIVERY_FAILED"
     | "RETURN";
 
-export type PaymentStatus = "PENDING" | "COMPLETED" | "FAILED" | "EXPIRED";
+export type PaymentStatus =
+    | "PENDING"
+    | "COMPLETED"
+    | "FAILED"
+    | "EXPIRED"
+    | "PARTIALLY_REFUNDED"
+    | "REFUNDED";
+
+export type OrderItemSummary = {
+    id: string;
+    orderId?: string;
+    variantId: string;
+    productName: string;
+    quantity: number;
+    unitPrice: number | string;
+    variant?: {
+        sku?: string;
+        imageUrl?: string | null;
+        color?: string;
+        size?: string;
+    } | null;
+};
+
+export type OrderStatusLog = {
+    id: string;
+    orderId: string;
+    fromStatus?: string | null;
+    toStatus: string;
+    changedBy?: string | null;
+    createdAt: string;
+};
 
 export type Order = {
     id: string;
@@ -159,6 +189,26 @@ export type Order = {
     expiresAt?: string | null;
     createdAt: string;
     updatedAt: string;
+};
+
+export type OrderSummary = {
+    id: string;
+    totalAmount: number | string;
+    status: OrderStatus;
+    createdAt?: string;
+    expiresAt?: string | null;
+    shippingMethod?: ShippingMethod;
+    courierName?: string | null;
+    trackingNumber?: string | null;
+    cancelledReason?: string | null;
+    items: OrderItemSummary[];
+    payment?: Payment[];
+};
+
+export type OrderDetail = Order & {
+    items: OrderItemSummary[];
+    statusLogs: OrderStatusLog[];
+    payment?: Payment[];
 };
 
 export type Payment = {

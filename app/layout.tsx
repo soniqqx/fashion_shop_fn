@@ -5,6 +5,7 @@
 import type { Metadata } from "next";
 import "./global.css";
 import { CartProvider } from "../context/CartContext";
+import { CheckoutProvider } from "../context/CheckoutContext";
 export const metadata: Metadata = {
     title: "atelier — essentials for every day",
     description: "ร้านเสื้อผ้า atelier คอลเลกชันเสื้อผ้าคุณภาพสำหรับทุกวัน",
@@ -14,7 +15,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <html lang="th">
             <body>
                 <CartProvider>
-                    {children}
+                    <CheckoutProvider>
+                        {children}
+                    </CheckoutProvider>
                 </CartProvider>
             </body>
         </html>

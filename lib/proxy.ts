@@ -37,6 +37,11 @@ export async function proxyRequest(
     forwardHeaders["Content-Type"] = contentTypeHeader;
   }
 
+  const idempotencyKey = request.headers.get("idempotency-key");
+  if (idempotencyKey) {
+    forwardHeaders["idempotency-key"] = idempotencyKey;
+  }
+
   // ส่ง Authorization: ถ้า client แนบมา → ใช้ตัวนั้น
   //                    ถ้าไม่มี → ดึงจาก cookie แล้วแนบให้อัตโนมัติ
   const authHeader = request.headers.get("authorization");
