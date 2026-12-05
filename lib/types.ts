@@ -29,10 +29,18 @@ export type Product = {
     name: string;
     description?: string | null;
     categoryId?: string;
+    category?: Category | null;
     variants?: Variant[];
     isActive?: boolean;
     createdAt?: string;
     updatedAt?: string;
+};
+
+export type AdminProduct = Product & {
+    categoryId: string;
+    isActive: boolean;
+    category?: Category | null;
+    variants: Variant[];
 };
 
 export type CartItem = {

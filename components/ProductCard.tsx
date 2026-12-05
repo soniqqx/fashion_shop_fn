@@ -8,6 +8,10 @@ import { useState } from "react";
 import { PlusIcon } from "@heroicons/react/24/outline";
 import { Product } from "../lib/types";
 import { useCart } from "../context/CartContext";
+import {
+    resolveFallbackProductImage,
+    resolveVariantImage,
+} from "../lib/productImages";
 
 /** แปลงตัวเลขเป็นสกุลเงินบาท */
 export const money = (v: number | string) =>
@@ -41,19 +45,32 @@ interface ProductCardProps {
 
 export default function ProductCard({ product, index = 0 }: ProductCardProps) {
     const { addToCart, updatingItemId } = useCart();
-    const activeVariants = (product.variants ?? []).filter(variant => variant.isActive);
+    const activeVariants = (product.variants ?? []).filter(variant => variant.isActive !== false);
     const [selectedIdx, setSelectedIdx] = useState(0);
     const selectedVariant = activeVariants[selectedIdx] ?? activeVariants[0];
     const isAdding = selectedVariant && updatingItemId === selectedVariant.id;
+    const fallbackSrc = resolveFallbackProductImage(
+        product.name,
+        product.category?.slug ?? product.category?.nameEn ?? product.categoryId
+    );
+    const imageSrc = resolveVariantImage(product, selectedVariant);
 
     return (
         <article className="product-card">
             <div className={`product-image variant-${index % 6}`}>
-                <div
-                    className="garment"
-                    style={{ background: tone(selectedVariant?.color ?? "Beige") }}
+                <img
+                    src={imageSrc}
+                    alt={`${product.name}${selectedVariant ? ` - ${selectedVariant.color} ${selectedVariant.size}` : ""}`}
+                    className="product-photo"
+                    loading="lazy"
+                    onError={(e) => {
+                        const target = e.currentTarget;
+                        if (!target.src.endsWith(fallbackSrc)) {
+                            target.src = fallbackSrc;
+                        }
+                    }}
                 />
-                <span>
+                <span className="product-image-badge">
                     {selectedVariant
                         ? `${selectedVariant.color} · ${selectedVariant.size}`
                         : "NO VARIANT"}
